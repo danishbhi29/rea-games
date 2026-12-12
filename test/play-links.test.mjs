@@ -32,7 +32,7 @@ test("every game with a play page is checked", () => {
 });
 
 test("the landing page has one card per play page, with the recorded case and input counts", () => {
-  const html = fs.readFileSync(path.join(root, "docs/index.html"), "utf8");
+  const html = fs.readFileSync(path.join(root, "docs/index.html"), "utf8").replace(/<!--[\s\S]*?-->/g, "");
   const cards = new Map(played.map((game) => [`play/${game}.html`, []]));
   const problems = [];
   for (const [, attrs, body] of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {

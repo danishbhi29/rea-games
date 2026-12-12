@@ -33,16 +33,20 @@ test("every game with a play page is checked", () => {
 
 test("the landing page has one card per play page, with the recorded case and input counts", () => {
   const html = fs.readFileSync(path.join(root, "docs/index.html"), "utf8");
-  const cards = [...html.matchAll(/<a class="game" href="([^"]+)">([\s\S]*?)<\/a>/g)];
+  const cards = new Map(played.map((game) => [`play/${game}.html`, []]));
   const problems = [];
-  const links = new Set(played.map((game) => `play/${game}.html`));
-  for (const [, href] of cards) {
-    if (!links.has(href) || !fs.existsSync(path.join(root, "docs", href))) {
+  for (const [, attrs, body] of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const classes = attrs.match(/\sclass\s*=\s*(["'])(.*?)\1/is)?.[2];
+    if (!classes?.split(/\s+/).includes("game")) continue;
+    const href = attrs.match(/\shref\s*=\s*(["'])(.*?)\1/is)?.[2] ?? "(missing href)";
+    const found = cards.get(href);
+    if (!found || !fs.existsSync(path.join(root, "docs", href))) {
       problems.push(`${href}: no play page for this card in docs/index.html`);
     }
+    found?.push(body);
   }
   for (const game of played) {
-    const found = cards.filter(([, href]) => href === `play/${game}.html`);
+    const found = cards.get(`play/${game}.html`);
     if (found.length !== 1) {
       problems.push(`${game}: ${found.length ? `${found.length} cards` : "no card"} in docs/index.html`);
       continue;
@@ -54,7 +58,7 @@ test("the landing page has one card per play page, with the recorded case and in
       return sum + JSON.parse(raw).inputs.length;
     }, 0);
     const expected = `${cases.length}/${cases.length} cases identical · ${inputs.toLocaleString("en-US")} inputs`;
-    const proof = found[0][2].match(/<span class="proof">([^<]*)<\/span>/)?.[1];
+    const proof = found[0].match(/<span class="proof">([^<]*)<\/span>/)?.[1];
     if (proof !== expected) {
       problems.push(`${game}: docs/index.html says ${proof ?? "(no proof)"}, the cases give ${expected}`);
     }

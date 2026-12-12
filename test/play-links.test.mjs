@@ -9,7 +9,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { bundleHtml } from "../scripts/bundle.mjs";
-import { listGames, loadGame } from "../lib/verify.mjs";
+import { listGames, loadGame, loadCases } from "../lib/verify.mjs";
 import { scaffold } from "../lib/scaffold.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -29,6 +29,37 @@ const played = listGames(root).filter((g) => loadGame(root, g).meta.ports.web?.p
 
 test("every game with a play page is checked", () => {
   assert.deepEqual(played, Object.keys(area));
+});
+
+test("the landing page has one card per play page, with the recorded case and input counts", () => {
+  const html = fs.readFileSync(path.join(root, "docs/index.html"), "utf8");
+  const cards = [...html.matchAll(/<a class="game" href="([^"]+)">([\s\S]*?)<\/a>/g)];
+  const problems = [];
+  const links = new Set(played.map((game) => `play/${game}.html`));
+  for (const [, href] of cards) {
+    if (!links.has(href) || !fs.existsSync(path.join(root, "docs", href))) {
+      problems.push(`${href}: no play page for this card in docs/index.html`);
+    }
+  }
+  for (const game of played) {
+    const found = cards.filter(([, href]) => href === `play/${game}.html`);
+    if (found.length !== 1) {
+      problems.push(`${game}: ${found.length ? `${found.length} cards` : "no card"} in docs/index.html`);
+      continue;
+    }
+    const { dir } = loadGame(root, game);
+    const cases = loadCases(dir);
+    const inputs = cases.reduce((sum, { file, raw, readError }) => {
+      assert.equal(readError, undefined, `${game}/${file}: ${readError}`);
+      return sum + JSON.parse(raw).inputs.length;
+    }, 0);
+    const expected = `${cases.length}/${cases.length} cases identical · ${inputs.toLocaleString("en-US")} inputs`;
+    const proof = found[0][2].match(/<span class="proof">([^<]*)<\/span>/)?.[1];
+    if (proof !== expected) {
+      problems.push(`${game}: docs/index.html says ${proof ?? "(no proof)"}, the cases give ${expected}`);
+    }
+  }
+  assert.equal(problems.length, 0, problems.join("\n"));
 });
 
 for (const game of played) {
